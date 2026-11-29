@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { WithLearning, useApp } from "../App";
 import { api } from "../api";
 import { ErrorBox, PageHeader, useAsync } from "../components/ui";
@@ -15,12 +15,16 @@ export default function Transactions() {
   const [account, setAccount] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const { data, error } = useAsync(() => api<Txn[]>(`/transactions${account ? `?account_id=${account}` : ""}`), [account]);
+  const [accounts, setAccounts] = useState<string[]>([]);
+  useEffect(() => {
+    if (!account && data) setAccounts([...new Set(data.map((t) => t.account_id))].sort());
+  }, [data, account]);
   return (
     <WithLearning lesson="transactions">
       <PageHeader title="Transactions" subtitle="Canonical model after mapping"
         actions={<select className="input w-auto" value={account} onChange={(e) => setAccount(e.target.value)}>
           <option value="">All accounts</option>
-          {["ACC-001", "ACC-002", "ACC-003"].map((a) => <option key={a}>{a}</option>)}
+          {accounts.map((a) => <option key={a}>{a}</option>)}
         </select>} />
       <ErrorBox error={error} />
       <div className="card overflow-x-auto">

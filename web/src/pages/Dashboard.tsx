@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { WithLearning } from "../App";
+import { WithLearning, useApp } from "../App";
 import { api } from "../api";
 import { Badge, ErrorBox, PageHeader, Stat, useAsync } from "../components/ui";
 
@@ -37,10 +37,11 @@ function Bars({ data }: { data: Record<string, number> }) {
 }
 
 export default function Dashboard() {
+  const { tenant } = useApp();
   const { data, error } = useAsync(() => api<Stats>("/stats"));
   return (
     <WithLearning lesson="dashboard">
-      <PageHeader title="Dashboard" subtitle="Transaction monitoring overview (synthetic Demo Bank)" />
+      <PageHeader title="Dashboard" subtitle={`Transaction monitoring overview · tenant: ${tenant}`} />
       <ErrorBox error={error && `${error}. Is the API running and seeded? (python -m kyc_aml.seed)`} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Transactions" value={data?.transactions ?? "-"} />

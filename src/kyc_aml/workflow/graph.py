@@ -154,7 +154,7 @@ def build_graph(deps: Deps) -> StateGraph:
     def policy_check(state: CaseState) -> CaseState:
         t0 = time.perf_counter()
         q = f"Which policy rules apply to: {state['alert']['description']}?"
-        ans = ask_policy(deps.store, deps.answerer, q).model_dump()
+        ans = ask_policy(deps.store, deps.answerer, q, tenant_id=deps.tools.tenant_id).model_dump()
         return {"policy": ans, "events": _ev("policy_check", "RAG on Qdrant (Stage 3)",
                                              f"{len(ans['citations'])} citation(s)", QA_VERSION, t0)}
 

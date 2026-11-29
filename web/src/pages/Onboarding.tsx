@@ -1,4 +1,4 @@
-import { Check, Wand2 } from "lucide-react";
+import { Check, Database, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { WithLearning } from "../App";
 import { api } from "../api";
@@ -16,6 +16,8 @@ export default function Onboarding() {
   const [res, setRes] = useState<Proposal | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [approved, setApproved] = useState<string | null>(null);
+  const [ingest, setIngest] = useState<Record<string, unknown> | null>(null);
 
   async function propose() {
     setBusy(true); setErr(null); setRes(null);
@@ -24,7 +26,12 @@ export default function Onboarding() {
   }
   async function approve(path: string) {
     setErr(null);
-    try { await api("/mappings/approve", { body: { path } }); setRes(null); maps.reload(); }
+    try { await api("/mappings/approve", { body: { path } }); setRes(null); setApproved(form.tenant_id); maps.reload(); }
+    catch (e) { setErr((e as Error).message); }
+  }
+  async function runIngest(tenant: string) {
+    setErr(null); setIngest(null);
+    try { setIngest(await api(`/tenants/${tenant}/ingest`, { method: "POST" })); }
     catch (e) { setErr((e as Error).message); }
   }
 
@@ -32,6 +39,14 @@ export default function Onboarding() {
     <WithLearning lesson="onboarding">
       <PageHeader title="Bank onboarding" subtitle="The mapping agent drafts, an admin approves" />
       <ErrorBox error={err ?? maps.error} />
+      {approved && (
+        <div className="card mb-4 flex flex-wrap items-center gap-3 p-4 text-sm">
+          <span>Mapping for <b>{approved}</b> approved. Step 3: pull its data through the new mapping and run the monitoring rules.</span>
+          <button className="btn-primary" onClick={() => runIngest(approved)}><Database size={14} /> Ingest {approved} now</button>
+          {ingest && <code className="text-xs text-slate-600">{JSON.stringify(ingest)}</code>}
+          {ingest && <span className="text-slate-500">Switch the tenant at the top to see its alerts.</span>}
+        </div>
+      )}
       <div className="card p-4">
         <div className="grid gap-3 md:grid-cols-[160px_1fr_140px_auto]">
           <input className="input" value={form.tenant_id} onChange={(e) => setForm({ ...form, tenant_id: e.target.value })} placeholder="tenant id" />

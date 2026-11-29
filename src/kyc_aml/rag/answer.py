@@ -77,8 +77,9 @@ def get_answerer() -> Answerer:
 
 
 @traced("rag.ask_policy", "retriever")
-def ask_policy(store: PolicyStore, answerer: Answerer, question: str, k: int = 4) -> PolicyAnswer:
-    hits = store.search(question, k=k)
+def ask_policy(store: PolicyStore, answerer: Answerer, question: str, k: int = 4,
+               tenant_id: str | None = None) -> PolicyAnswer:
+    hits = store.search(question, k=k, tenant_id=tenant_id)
     result = answerer.answer(question, hits)
     allowed = {h.chunk.chunk_id for h in hits}
     # Citation guardrail: a model can hallucinate ids; keep only real retrieved chunks

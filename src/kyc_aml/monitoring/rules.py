@@ -50,15 +50,15 @@ def rule_structuring(txns: list[Transaction]) -> list[Alert]:
     return alerts
 
 
-def rule_large_new_wire(txns: list[Transaction]) -> list[Alert]:
-    """Outbound wire >= 25,000 to a counterparty never paid before."""
+def rule_large_new_wire(txns: list[Transaction], threshold: Decimal = LARGE_WIRE) -> list[Alert]:
+    """Outbound wire >= threshold (default 25,000) to a counterparty never paid before."""
     seen: dict[str, set[str]] = defaultdict(set)
     alerts = []
     for t in sorted(txns, key=lambda t: t.booked_at):
         if t.channel.value != "wire" or t.direction.value != "outbound" or not t.wire:
             continue
         cp = (t.wire.counterparty_name or "?").lower()
-        if t.amount >= LARGE_WIRE and cp not in seen[t.account_id]:
+        if t.amount >= threshold and cp not in seen[t.account_id]:
             alerts.append(Alert(
                 alert_id=f"WIRE-{t.transaction_id}", rule_id="LARGE_NEW_COUNTERPARTY_WIRE",
                 account_id=t.account_id, transaction_ids=[t.transaction_id],
@@ -88,8 +88,9 @@ def rule_ctr(txns: list[Transaction]) -> list[Alert]:
         for t in txns if t.channel.value == "cash" and t.amount >= CTR_THRESHOLD]
 
 
-RULES = [rule_structuring, rule_large_new_wire, rule_high_risk_country, rule_ctr]
-
-
-def run_rules(txns: list[Transaction]) -> list[Alert]:
-    return [a for rule in RULES for a in rule(txns)]
+def run_rules(txns: list[Transaction], overrides: dict[str, float] | None = None) -> list[Alert]:
+    """Run every rule. `overrides` = per-tenant thresholds from tenant.yaml (Stage 11)."""
+    o = overrides or {}
+    large = Decimal(str(o.get("large_wire_threshold", LARGE_WIRE)))
+    return (rule_structuring(txns) + rule_large_new_wire(txns, large)
+            + rule_high_risk_country(txns) + rule_ctr(txns))

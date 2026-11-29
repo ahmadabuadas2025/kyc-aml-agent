@@ -1,0 +1,3 @@
+customer_id,name,customer_type,country,risk_rating,account_id,expected_monthly_volume_usd,occupation_or_business,pep
+G-001,Synthetic Gulf Customer A,individual,AE,low,AE07GULF0000000001,8000,engineer,false
+G-002,Synthetic Gulf Customer B,individual,AE,medium,AE07GULF0000000002,5000,shop owner,false
