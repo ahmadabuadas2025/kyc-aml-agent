@@ -46,8 +46,12 @@ Every stage follows the same loop / كل مرحلة تتبع نفس الحلقة
 | 6 | CrewAI investigation team | Multi-agent roles and tasks / فريق وكلاء متعدد |
 | 7 | Evals + tracing | Ragas, LLM-as-judge, Langfuse / التقييم والتتبع |
 | 8 | Guardrails + governance | PII masking, prompt injection, RBAC, audit log / الحماية والحوكمة |
-| 9 | Docker, CI, deploy | Containers, GitHub Actions running evals, cloud / الحاويات والنشر |
-| 10 | Multi-tenancy | Per-tenant config, connectors as plugins / تعدد العملاء |
+| 9 | Web app + learning mode | React UI, every screen explains which component ran / واجهة ويب مع وضع التعلّم |
+| 10 | Docker, CI, deploy | Containers, GitHub Actions running evals, cloud / الحاويات والنشر |
+| 11 | Multi-tenancy | Tenant registry, isolation, connectors as plugins / تعدد العملاء والعزل |
+
+Each stage has a learning guide in `docs/learning/` (EN + AR, diagram, what to read, practice).
+كل مرحلة لها دليل تعلّم في `docs/learning/`.
 
 **MVP = stages 0 to 8:** one tenant, CSV + Postgres, one workflow
 (transaction monitoring -> case report -> officer approval), synthetic data only.

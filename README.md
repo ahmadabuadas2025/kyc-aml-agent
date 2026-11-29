@@ -116,7 +116,23 @@ docker compose run --rm api python -m kyc_aml.seed     # first time only
 Open http://localhost:8080. CI runs on every pull request (`.github/workflows/ci.yml`).
 Cloud deployment options: [docs/deploy.md](docs/deploy.md).
 
-### 11. Get updates later
+### 11. Two banks on one platform (Stage 11, multi-tenancy)
+Each bank is a **tenant** with its own folder `configs/tenants/<id>/` (tenant.yaml, mappings,
+policies). Demo Bank is ready; Gulf Bank starts un-onboarded on purpose:
+```bash
+python -m kyc_aml.seed                      # loads demo-bank, says "onboard gulf-bank first"
+# In the app as adass (admin): Bank onboarding > Propose mapping > Approve > Ingest gulf-bank now
+# or in a terminal:
+python -m kyc_aml.mapping.cli propose gulf-bank sqlite:///data/synthetic/gulf_bank.db gulf_txn
+python -m kyc_aml.mapping.cli approve configs/tenants/gulf-bank/transactions.v1.draft.yaml --by adass
+python -m kyc_aml.tenancy.ingest gulf-bank
+```
+Then switch the tenant at the top of the app. Log in as `ana.analyst`: she only belongs to
+demo-bank, so Gulf Bank is not offered and the API answers 403.
+Upgrading from an earlier stage? Delete `data/kyc.db`, `data/checkpoints.db` and `data/qdrant`
+once and re-run the seed (the tables gained a tenant column).
+
+### 12. Get updates later
 ```bash
 git pull
 pip install -e ".[dev]"   # in case new packages were added

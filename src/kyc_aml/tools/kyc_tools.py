@@ -89,7 +89,7 @@ class KycTools:
     def search_policy(self, question: str, k: int = 3) -> dict[str, Any]:
         if self.policy_store is None:
             return {"error": "policy store not configured"}
-        hits = self.policy_store.search(question, k=k)
+        hits = self.policy_store.search(question, k=k, tenant_id=self.tenant_id)
         return {"results": [{"chunk_id": h.chunk.chunk_id, "doc": h.chunk.doc_title,
                              "section": h.chunk.section, "text": h.chunk.text,
                              "score": round(h.score, 3)} for h in hits]}

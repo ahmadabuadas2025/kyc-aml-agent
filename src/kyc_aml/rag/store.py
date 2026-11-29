@@ -51,12 +51,17 @@ class PolicyStore:
         self.client.upsert(self.collection, points=points)
         return len(points)
 
-    def search(self, query: str, k: int = 4, doc_id: str | None = None) -> list[Hit]:
+    def search(self, query: str, k: int = 4, doc_id: str | None = None,
+               tenant_id: str | None = None) -> list[Hit]:
+        """tenant_id given -> only that tenant's policies + global ones (tenant isolation)."""
         self.ensure_collection()
-        flt = None
+        must = []
         if doc_id:
-            flt = models.Filter(must=[models.FieldCondition(
-                key="doc_id", match=models.MatchValue(value=doc_id))])
+            must.append(models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id)))
+        if tenant_id:
+            must.append(models.FieldCondition(
+                key="tenant_id", match=models.MatchAny(any=[tenant_id, "global"])))
+        flt = models.Filter(must=must) if must else None
         res = self.client.query_points(
             self.collection, query=self.embedder.embed([query])[0], limit=k, query_filter=flt,
         )

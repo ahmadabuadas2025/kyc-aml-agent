@@ -14,10 +14,21 @@ export function getKey(): string {
   }
 }
 
+export function getTenant(): string {
+  try {
+    return localStorage.getItem("tenant") ?? "demo-bank";
+  } catch {
+    return "demo-bank";
+  }
+}
+
+export type TenantInfo = { tenant_id: string; display_name: string };
+
+// Every call carries the API key (who you are) and X-Tenant-Id (which bank you are working in).
 export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: opts.method ?? (opts.body ? "POST" : "GET"),
-    headers: { "Content-Type": "application/json", "X-API-Key": getKey() },
+    headers: { "Content-Type": "application/json", "X-API-Key": getKey(), "X-Tenant-Id": getTenant() },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const text = await res.text();

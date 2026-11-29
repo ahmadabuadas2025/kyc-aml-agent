@@ -1,0 +1,11 @@
+# Per-tenant configuration (one folder per bank customer of the SaaS).
+tenant_id: demo-bank
+display_name: Demo Bank (US)
+connector:
+  type: csv
+  path: data/synthetic/demo_bank_transactions.csv
+customers_file: data/reference/customers.csv
+rules:
+  large_wire_threshold: 25000
+llm:
+  effort: medium

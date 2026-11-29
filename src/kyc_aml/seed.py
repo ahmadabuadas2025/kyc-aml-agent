@@ -1,32 +1,41 @@
 """One command to load all synthetic demo data.
 
 python -m kyc_aml.seed
-  1. create tables          2. load customers        3. map + save Demo Bank transactions
-  4. index policies (RAG)   5. run monitoring rules and save alerts
+  1. create tables
+  2. for every tenant in configs/tenants/*/tenant.yaml that has an APPROVED mapping:
+     connector -> mapping -> save transactions + customers -> rules -> alerts
+     (gulf-bank starts un-onboarded on purpose: approve its mapping in the UI, then re-run)
+  3. index global + tenant policies (RAG)
 """
-from kyc_aml.connectors.csv_connector import CsvConnector
-from kyc_aml.mapping.config import load_mapping
-from kyc_aml.mapping.mapper import map_rows
-from kyc_aml.monitoring.rules import run_rules
-from kyc_aml.rag.chunking import load_policy_dir
+import subprocess
+import sys
+from pathlib import Path
+
+from kyc_aml.rag.chunking import load_all_policies
 from kyc_aml.rag.store import get_store
-from kyc_aml.store.db import AlertRow, get_session, load_customers, save_transactions
+from kyc_aml.tenancy.config import load_tenants
+from kyc_aml.tenancy.ingest import NotOnboarded, ingest_tenant
+
+GULF_DB = Path("data/synthetic/gulf_bank.db")
 
 
 def seed(index_policies: bool = True) -> dict:
-    s = get_session()
-    n_cust = load_customers(s, "data/reference/customers.csv")
-    res = map_rows(load_mapping("configs/tenants/demo-bank/transactions.v1.yaml"),
-                   list(CsvConnector("data/synthetic/demo_bank_transactions.csv").read()))
-    n_txn = save_transactions(s, res.transactions)
-    alerts = run_rules(res.transactions)
-    for a in alerts:
-        s.merge(AlertRow(**a.model_dump()))
-    s.commit()
-    n_chunks = get_store().index(load_policy_dir("data/policies")) if index_policies else 0
-    return {"customers": n_cust, "transactions": n_txn, "rejected_rows": len(res.rejected),
-            "alerts": len(alerts), "policy_chunks": n_chunks}
+    if not GULF_DB.exists():  # the second bank's source system (a SQL table)
+        subprocess.run([sys.executable, "scripts/make_gulf_bank_db.py"], check=True)
+    out: dict = {"tenants": {}}
+    for tid, t in load_tenants().items():
+        try:
+            out["tenants"][tid] = ingest_tenant(t)
+        except NotOnboarded as e:
+            out["tenants"][tid] = {"skipped": str(e)}
+    if index_policies:
+        store = get_store()
+        out["policy_chunks"] = store.index(load_all_policies())
+        store.client.close()  # release the embedded Qdrant folder lock cleanly
+    return out
 
 
 if __name__ == "__main__":
-    print(seed())
+    import json
+
+    print(json.dumps(seed(), indent=2))

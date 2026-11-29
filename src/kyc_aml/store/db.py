@@ -63,8 +63,8 @@ class TransactionRow(Base):
 
 class AlertRow(Base):
     __tablename__ = "alerts"
+    tenant_id: Mapped[str] = mapped_column(String(64), primary_key=True, default="demo-bank")
     alert_id: Mapped[str] = mapped_column(String(80), primary_key=True)
-    tenant_id: Mapped[str] = mapped_column(String(64), default="demo-bank", index=True)
     rule_id: Mapped[str] = mapped_column(String(40))
     account_id: Mapped[str] = mapped_column(String(64), index=True)
     transaction_ids: Mapped[list] = mapped_column(JsonType)

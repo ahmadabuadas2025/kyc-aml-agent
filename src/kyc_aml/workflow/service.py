@@ -26,7 +26,8 @@ class Decision(BaseModel):
 
 
 class CaseService:
-    def __init__(self, deps: Deps, checkpointer, audit_session=None):
+    def __init__(self, deps: Deps, checkpointer, audit_session=None, tenant_id: str = "demo-bank"):
+        self.tenant_id = tenant_id
         self.graph = build_graph(deps).compile(checkpointer=checkpointer)
         self.audit_session = audit_session  # callable -> Session, or None to skip auditing
 
@@ -34,13 +35,14 @@ class CaseService:
         if self.audit_session and user is not None:
             with self.audit_session() as s:
                 audit.log(s, actor=user.name, role=user.role, action=action, resource=case_id,
-                          details=details)
+                          tenant_id=self.tenant_id, details=details)
 
-    @staticmethod
-    def _cfg(case_id: str) -> dict:
-        # one LangGraph thread per case; Langfuse callback traces every node (if enabled)
-        return {"configurable": {"thread_id": case_id}, "callbacks": langgraph_callbacks(),
-                "metadata": {"langfuse_session_id": case_id}}
+    def _cfg(self, case_id: str) -> dict:
+        # one LangGraph thread per (tenant, case): two tenants can never share a checkpoint.
+        # Langfuse callback traces every node (if enabled).
+        thread = f"{self.tenant_id}/{case_id}"
+        return {"configurable": {"thread_id": thread}, "callbacks": langgraph_callbacks(),
+                "metadata": {"langfuse_session_id": thread, "tenant_id": self.tenant_id}}
 
     def start(self, alert: dict[str, Any], user=None) -> dict[str, Any]:
         case_id = f"CASE-{alert['alert_id']}"
@@ -93,21 +95,27 @@ class CaseService:
         return self.graph.get_graph().draw_mermaid()
 
 
-def default_deps(crew=None) -> Deps:
+def default_deps(tenant_id: str = "demo-bank", crew=None) -> Deps:
     store = get_store()
-    return Deps(tools=KycTools(get_session, store), store=store, triager=get_triager(),
+    return Deps(tools=KycTools(get_session, store, tenant_id), store=store, triager=get_triager(),
                 answerer=get_answerer(), report_writer=get_report_writer(),
                 investigator=investigate, crew=crew)
 
 
 @lru_cache
-def get_case_service() -> CaseService:
+def _checkpointer():
+    return make_checkpointer(settings.checkpoint_url)  # one shared store, threads keyed by tenant
+
+
+@lru_cache
+def get_case_service(tenant_id: str = "demo-bank") -> CaseService:
+    """One CaseService per tenant (cached). Tools inside it only ever see that tenant's rows."""
     crew = None
     if settings.use_crew:
         from kyc_aml.agents.crew import run_crew
         crew = run_crew
-    return CaseService(default_deps(crew), make_checkpointer(settings.checkpoint_url),
-                       audit_session=get_session)
+    return CaseService(default_deps(tenant_id, crew), _checkpointer(),
+                       audit_session=get_session, tenant_id=tenant_id)
 
 
 def list_alerts(tenant_id: str = "demo-bank") -> list[dict[str, Any]]:

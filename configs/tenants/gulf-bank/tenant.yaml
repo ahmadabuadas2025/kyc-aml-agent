@@ -1,0 +1,11 @@
+tenant_id: gulf-bank
+display_name: Gulf Bank (UAE, synthetic)
+connector:
+  type: sql
+  url: sqlite:///data/synthetic/gulf_bank.db   # docker: postgresql+psycopg://kyc:kyc@postgres:5432/kyc
+  table: gulf_txn
+customers_file: data/reference/gulf_customers.csv
+rules:
+  large_wire_threshold: 20000   # stricter for this tenant
+llm:
+  effort: high
