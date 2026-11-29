@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-brand-50: #eef6ff;
+  --color-brand-100: #d9eaff;
+  --color-brand-500: #2f6fed;
+  --color-brand-600: #1f58d0;
+  --color-brand-700: #1a46a6;
+  --color-ink: #0f172a;
+}
+
+body { @apply bg-slate-50 text-slate-800 antialiased; }
+@utility card { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
+@utility btn { @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-50; }
+@utility btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
+@utility btn-ghost { @apply btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50; }
+@utility btn-danger { @apply btn bg-rose-600 text-white hover:bg-rose-700; }
+@utility input { @apply w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100; }
+@utility th { @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
+@utility td { @apply px-3 py-2 text-sm; }
+.prose-doc h1 { @apply mb-2 text-2xl font-bold text-ink; }
+.prose-doc h2 { @apply mt-6 mb-2 text-lg font-semibold text-ink; }
+.prose-doc p, .prose-doc li { @apply my-1 text-sm leading-6; }
+.prose-doc ul, .prose-doc ol { @apply ml-5 list-disc; }
+.prose-doc pre { @apply my-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100; }
+.prose-doc code { @apply rounded bg-slate-100 px-1 text-[0.8em]; }
+.prose-doc pre code { @apply bg-transparent p-0; }
+.prose-doc table { @apply my-3 w-full text-sm; }
+.prose-doc th, .prose-doc td { @apply border border-slate-200 px-2 py-1 text-left; }

@@ -98,6 +98,11 @@ def start_case(alert_id: str, cases: Cases, user: perm("case:start")) -> dict:
     return cases.start(alert, user)
 
 
+@app.get("/cases")
+def list_cases(cases: Cases, _: perm("case:read")) -> list[dict]:
+    return cases.list_cases([a["alert_id"] for a in list_alerts()])
+
+
 @app.get("/cases/{case_id}")
 def get_case(case_id: str, cases: Cases, _: perm("case:read")) -> dict:
     try:
@@ -153,3 +158,134 @@ def audit_verify(_: perm("audit:read")) -> dict:
 @app.get("/governance/prompts")
 def prompts(_: perm("policy:read")) -> list[dict]:
     return registry()
+
+
+# ---- Stage 9: endpoints for the web UI ----
+@app.get("/transactions")
+def transactions(_: perm("alert:read"), account_id: str | None = None,
+                 limit: int = 200) -> list[dict]:
+    from sqlalchemy import select
+
+    from kyc_aml.store.db import TransactionRow
+
+    with get_session() as s:
+        q = select(TransactionRow).order_by(TransactionRow.booked_at.desc()).limit(limit)
+        if account_id:
+            q = q.where(TransactionRow.account_id == account_id)
+        return [r.to_model().model_dump(mode="json") | {"tenant_id": r.tenant_id}
+                for r in s.scalars(q)]
+
+
+@app.get("/stats")
+def stats(cases: Cases, _: perm("alert:read")) -> dict:
+    from sqlalchemy import func, select
+
+    from kyc_aml.store.db import CustomerRow, TransactionRow
+
+    with get_session() as s:
+        n_txn = s.scalar(select(func.count()).select_from(TransactionRow))
+        n_cust = s.scalar(select(func.count()).select_from(CustomerRow))
+        by_channel = dict(s.execute(select(TransactionRow.channel, func.count())
+                                    .group_by(TransactionRow.channel)).all())
+    al = list_alerts()
+    cs = cases.list_cases([a["alert_id"] for a in al])
+    by_status: dict[str, int] = {}
+    for c in cs:
+        by_status[c["status"]] = by_status.get(c["status"], 0) + 1
+    return {"transactions": n_txn, "customers": n_cust, "alerts": len(al),
+            "alerts_without_case": len(al) - len(cs), "cases_by_status": by_status,
+            "transactions_by_channel": by_channel,
+            "alerts_by_rule": {r: sum(1 for a in al if a["rule_id"] == r)
+                               for r in sorted({a["rule_id"] for a in al})}}
+
+
+class ProposeRequest(BaseModel):
+    tenant_id: str
+    source: str  # CSV path or SQLAlchemy URL
+    table: str | None = None
+
+
+@app.get("/mappings")
+def mappings(_: perm("alert:read")) -> list[dict]:
+    from kyc_aml.mapping.config import load_mapping
+
+    out = []
+    for p in sorted(Path("configs/tenants").glob("*/transactions.v*.yaml")):
+        cfg = load_mapping(p)
+        out.append({"path": str(p), **cfg.model_dump()})
+    return out
+
+
+@app.post("/mappings/propose")
+def mapping_propose(req: ProposeRequest, user: perm("mapping:approve")) -> dict:
+    import yaml
+
+    from kyc_aml.connectors.csv_connector import CsvConnector
+    from kyc_aml.connectors.sql_connector import SqlConnector
+    from kyc_aml.mapping.agent import PROMPT_VERSION as MAP_VERSION
+    from kyc_aml.mapping.agent import draft_mapping, get_proposer
+
+    conn = (CsvConnector(req.source) if req.source.endswith(".csv")
+            else SqlConnector(req.source, req.table or ""))
+    rows = list(conn.read())
+    folder = Path("configs/tenants") / req.tenant_id
+    folder.mkdir(parents=True, exist_ok=True)
+    version = len(list(folder.glob("transactions.v*.yaml"))) + 1
+    report = draft_mapping(get_proposer(), req.tenant_id, version, rows)
+    result = {"proposal": report.proposal.model_dump(), "config_errors": report.config_errors,
+              "dry_run": None, "draft_path": None}
+    if report.config:
+        cfg = report.config.model_copy(update={"proposed_by": f"mapping-agent/{MAP_VERSION}"})
+        out = folder / f"transactions.v{version}.draft.yaml"
+        out.write_text(yaml.safe_dump(cfg.model_dump(exclude_none=True), sort_keys=False))
+        d = report.dry_run
+        result["dry_run"] = {"ok": len(d.transactions), "rejected": [r.model_dump() for r in d.rejected]}
+        result["draft_path"] = str(out)
+    with get_session() as s:
+        audit.log(s, actor=user.name, role=user.role, action="mapping.propose",
+                  resource=str(result["draft_path"]), tenant_id=req.tenant_id,
+                  details={"errors": report.config_errors})
+    return result
+
+
+class ApproveRequest(BaseModel):
+    path: str
+
+
+@app.post("/mappings/approve")
+def mapping_approve(req: ApproveRequest, user: perm("mapping:approve")) -> dict:
+    import yaml
+
+    from kyc_aml.mapping.config import MappingConfig, load_mapping
+
+    p = Path(req.path).resolve()
+    root = Path("configs/tenants").resolve()
+    if root not in p.parents or not p.name.endswith(".draft.yaml") or not p.exists():
+        raise HTTPException(400, "not a draft mapping under configs/tenants")
+    cfg = MappingConfig.model_validate(load_mapping(p).model_dump()
+                                       | {"status": "approved", "approved_by": user.name})
+    final = p.with_name(p.name.replace(".draft", ""))
+    final.write_text(yaml.safe_dump(cfg.model_dump(exclude_none=True), sort_keys=False))
+    p.unlink()
+    with get_session() as s:
+        audit.log(s, actor=user.name, role=user.role, action="mapping.approve",
+                  resource=str(final.relative_to(root.parent.parent)), tenant_id=cfg.tenant_id,
+                  details={"version": cfg.version, "proposed_by": cfg.proposed_by})
+    return {"approved": str(final.relative_to(root.parent.parent)), "by": user.name}
+
+
+@app.get("/learning")
+def learning_index() -> list[dict]:
+    out = []
+    for p in sorted(Path("docs/learning").glob("*.md")):
+        first = p.read_text(encoding="utf-8").splitlines()[0].lstrip("# ")
+        out.append({"slug": p.stem, "title": first})
+    return out
+
+
+@app.get("/learning/{slug}", response_class=PlainTextResponse)
+def learning_doc(slug: str) -> str:
+    p = Path("docs/learning") / f"{slug}.md"
+    if not slug.replace("-", "").isalnum() or not p.exists():
+        raise HTTPException(404, "guide not found")
+    return p.read_text(encoding="utf-8")

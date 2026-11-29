@@ -76,6 +76,19 @@ class CaseService:
                     {"comment": decision.comment, "resulting_status": case.get("status")})
         return case
 
+    def list_cases(self, alert_ids: list[str]) -> list[dict[str, Any]]:
+        out = []
+        for aid in alert_ids:
+            snap = self.graph.get_state(self._cfg(f"CASE-{aid}"))
+            if snap.values:
+                v = snap.values
+                out.append({"case_id": v["case_id"], "alert_id": aid, "status": v.get("status"),
+                            "risk": (v.get("triage") or {}).get("risk_level"),
+                            "recommendation": (v.get("report") or {}).get("recommendation"),
+                            "started_by": v.get("started_by"),
+                            "account_id": v["alert"]["account_id"], "next": list(snap.next)})
+        return out
+
     def mermaid(self) -> str:
         return self.graph.get_graph().draw_mermaid()
 
