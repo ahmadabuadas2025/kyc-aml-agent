@@ -61,8 +61,11 @@ def map_row(cfg: MappingConfig, row: dict[str, Any]) -> Transaction:
     return Transaction.model_validate(data)
 
 
-def map_rows(cfg: MappingConfig, rows: list[dict[str, Any]]) -> MappingResult:
-    if cfg.status != "approved":
+def map_rows(
+    cfg: MappingConfig, rows: list[dict[str, Any]], dry_run: bool = False
+) -> MappingResult:
+    """dry_run=True lets a DRAFT mapping be tested on sample rows before a human approves it."""
+    if cfg.status != "approved" and not dry_run:
         raise PermissionError("mapping is not approved by a human yet")
     good, bad = [], []
     id_col = cfg.fields.get("transaction_id")
