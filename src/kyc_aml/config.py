@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     # RAG (Stage 3). Empty qdrant_url = embedded local Qdrant stored in qdrant_path.
     qdrant_url: str = ""
     qdrant_path: str = "data/qdrant"
+    use_crew: bool = False  # Stage 6: add the CrewAI team inside the investigate node
+    checkpoint_url: str = "data/checkpoints.db"  # sqlite file path, or a postgresql:// URL
     embedder: str = "hash"  # "fastembed" (real semantic model) or "hash" (offline, tests)
 
 
