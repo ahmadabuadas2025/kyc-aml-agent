@@ -108,7 +108,15 @@ cd web && npm install && npm run dev            # terminal 2 (Node 20+), open ht
 Pick a user at the top right (analyst, officer, admin, auditor) and toggle **Learning mode**.
 Guides for every stage are in `docs/learning/` and inside the app under **Learn**.
 
-### 10. Get updates later
+### 10. Everything in Docker (Stage 10)
+```bash
+docker compose up --build
+docker compose run --rm api python -m kyc_aml.seed     # first time only
+```
+Open http://localhost:8080. CI runs on every pull request (`.github/workflows/ci.yml`).
+Cloud deployment options: [docs/deploy.md](docs/deploy.md).
+
+### 11. Get updates later
 ```bash
 git pull
 pip install -e ".[dev]"   # in case new packages were added
