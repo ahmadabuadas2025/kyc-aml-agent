@@ -78,3 +78,12 @@ def test_start_is_idempotent(env):
 
 def test_graph_diagram(env):
     assert "human_review" in svc(env).mermaid()
+
+
+def test_crew_runs_inside_investigate_node(env):
+    from kyc_aml.agents.crew import heuristic_verdict
+
+    deps = env[0]
+    crew_deps = Deps(**{**deps.__dict__, "crew": lambda p: heuristic_verdict(p).model_dump()})
+    c = CaseService(crew_deps, InMemorySaver()).start(env[1]["LARGE_NEW_COUNTERPARTY_WIRE"])
+    assert "crew" in c and any("CrewAI" in e["component"] for e in c["events"])
