@@ -10,6 +10,7 @@ import anthropic
 
 from kyc_aml.config import settings
 from kyc_aml.schemas import RiskLevel, TransactionIn, TriageResult
+from kyc_aml.tracing import traced
 
 SYSTEM_PROMPT = """You are an AML (anti-money-laundering) transaction analyst at a bank.
 Assess ONE transaction for money-laundering risk.
@@ -29,6 +30,7 @@ class ClaudeTriager:
     def __init__(self, client: anthropic.Anthropic | None = None):
         self.client = client or anthropic.Anthropic(api_key=settings.anthropic_api_key or None)
 
+    @traced("llm.triage", "generation")
     def triage(self, txn: TransactionIn) -> TriageResult:
         response = self.client.messages.parse(
             model=settings.llm_model,
