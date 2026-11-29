@@ -1,0 +1,4 @@
+customer_id,name,customer_type,country,risk_rating,account_id,expected_monthly_volume_usd,occupation_or_business,pep
+C-001,Synthetic Customer One,individual,US,low,ACC-001,4000,teacher,false
+C-002,Synthetic Customer Two,individual,US,medium,ACC-002,6000,restaurant owner,false
+C-003,Synthetic Imports LLC,business,US,medium,ACC-003,30000,import of household goods,false
