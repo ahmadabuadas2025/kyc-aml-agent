@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from kyc_aml.agents.tool_agent import investigate
 from kyc_aml.config import settings
+from kyc_aml.governance import audit
 from kyc_aml.llm import get_triager
 from kyc_aml.rag.answer import get_answerer
 from kyc_aml.rag.store import get_store
@@ -20,13 +21,20 @@ from kyc_aml.workflow.report import get_report_writer
 
 class Decision(BaseModel):
     action: Literal["approve", "reject", "request_changes"]
-    officer: str
+    officer: str = ""  # filled from the logged-in user by the API
     comment: str = ""
 
 
 class CaseService:
-    def __init__(self, deps: Deps, checkpointer):
+    def __init__(self, deps: Deps, checkpointer, audit_session=None):
         self.graph = build_graph(deps).compile(checkpointer=checkpointer)
+        self.audit_session = audit_session  # callable -> Session, or None to skip auditing
+
+    def _audit(self, user, action: str, case_id: str, details: dict) -> None:
+        if self.audit_session and user is not None:
+            with self.audit_session() as s:
+                audit.log(s, actor=user.name, role=user.role, action=action, resource=case_id,
+                          details=details)
 
     @staticmethod
     def _cfg(case_id: str) -> dict:
@@ -34,12 +42,19 @@ class CaseService:
         return {"configurable": {"thread_id": case_id}, "callbacks": langgraph_callbacks(),
                 "metadata": {"langfuse_session_id": case_id}}
 
-    def start(self, alert: dict[str, Any]) -> dict[str, Any]:
+    def start(self, alert: dict[str, Any], user=None) -> dict[str, Any]:
         case_id = f"CASE-{alert['alert_id']}"
         if self.graph.get_state(self._cfg(case_id)).values:
             return self.get(case_id)  # idempotent: one case per alert
-        self.graph.invoke({"case_id": case_id, "alert": alert, "events": []}, self._cfg(case_id))
-        return self.get(case_id)
+        started_by = user.name if user else "system"
+        self.graph.invoke({"case_id": case_id, "alert": alert, "events": [],
+                           "started_by": started_by}, self._cfg(case_id))
+        case = self.get(case_id)
+        self._audit(user, "case.start", case_id, {
+            "alert_id": alert["alert_id"], "recommendation": case.get("report", {}).get("recommendation"),
+            "prompt_versions": sorted({e["prompt_version"] for e in case["events"] if e["prompt_version"]}),
+            "model": settings.llm_model if not settings.use_fake_llm else "offline"})
+        return case
 
     def get(self, case_id: str) -> dict[str, Any]:
         snap = self.graph.get_state(self._cfg(case_id))
@@ -47,12 +62,19 @@ class CaseService:
             raise KeyError(case_id)
         return {**snap.values, "next": list(snap.next)}
 
-    def decide(self, case_id: str, decision: Decision) -> dict[str, Any]:
+    def decide(self, case_id: str, decision: Decision, user=None) -> dict[str, Any]:
         state = self.get(case_id)
         if "human_review" not in state["next"]:
             raise ValueError(f"case {case_id} is not awaiting review")
+        if user is not None:
+            if user.name == state.get("started_by"):
+                raise PermissionError("four-eyes rule: you cannot decide a case you started")
+            decision = decision.model_copy(update={"officer": user.name})
         self.graph.invoke(Command(resume=decision.model_dump()), self._cfg(case_id))
-        return self.get(case_id)
+        case = self.get(case_id)
+        self._audit(user, f"case.decision.{decision.action}", case_id,
+                    {"comment": decision.comment, "resulting_status": case.get("status")})
+        return case
 
     def mermaid(self) -> str:
         return self.graph.get_graph().draw_mermaid()
@@ -71,7 +93,8 @@ def get_case_service() -> CaseService:
     if settings.use_crew:
         from kyc_aml.agents.crew import run_crew
         crew = run_crew
-    return CaseService(default_deps(crew), make_checkpointer(settings.checkpoint_url))
+    return CaseService(default_deps(crew), make_checkpointer(settings.checkpoint_url),
+                       audit_session=get_session)
 
 
 def list_alerts(tenant_id: str = "demo-bank") -> list[dict[str, Any]]:

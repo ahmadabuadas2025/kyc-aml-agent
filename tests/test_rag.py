@@ -45,7 +45,7 @@ def test_fake_citations_are_removed(policy_store):
 def test_api_ask(policy_store):
     app.dependency_overrides[get_store] = lambda: policy_store
     app.dependency_overrides[get_answerer] = FakeAnswerer
-    r = TestClient(app).post("/policies/ask", json={"question": "Who may decide to file a SAR?"})
+    r = TestClient(app, headers={"X-API-Key": "dev-analyst-key"}).post("/policies/ask", json={"question": "Who may decide to file a SAR?"})
     app.dependency_overrides.pop(get_store)
     app.dependency_overrides.pop(get_answerer)
     assert r.status_code == 200 and r.json()["citations"]

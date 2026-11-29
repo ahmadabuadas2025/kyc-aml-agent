@@ -34,6 +34,8 @@ from typing import Annotated, Any, Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
+from kyc_aml.guardrails.injection import check_text, neutralize
+from kyc_aml.guardrails.output import check_report, check_triage
 from kyc_aml.llm import PROMPT_VERSION as TRIAGE_VERSION
 from kyc_aml.llm import Triager
 from kyc_aml.rag.answer import PROMPT_VERSION as QA_VERSION
@@ -67,6 +69,8 @@ class CaseState(TypedDict, total=False):
     review_comments: list[str]
     revisions: int
     decision: dict[str, Any]
+    started_by: str
+    guardrails: dict[str, Any]
     status: str
     events: Annotated[list[Event], operator.add]  # reducer: nodes APPEND, never overwrite
 
@@ -94,10 +98,16 @@ def build_graph(deps: Deps) -> StateGraph:
         a = state["alert"]
         txns = [deps.tools.get_transaction(t) for t in a["transaction_ids"]]
         profile = deps.tools.get_customer_profile(a["account_id"])
+        flags = [c.model_dump() for t in txns
+                 if (c := check_text(t.get("description", ""), f"{t.get('transaction_id')}.description")).suspicious]
+        events = _ev("load_context", "tools: get_transaction, get_customer_profile",
+                     f"loaded {len(txns)} transaction(s) and the customer profile", t0=t0)
+        if flags:
+            events += _ev("load_context", "guardrail: prompt-injection screen",
+                          f"{len(flags)} suspicious field(s): {flags[0]['matches']}")
         return {"context": {"transactions": txns, "customer": profile}, "status": "investigating",
                 "revisions": 0, "review_comments": [],
-                "events": _ev("load_context", "tools: get_transaction, get_customer_profile",
-                              f"loaded {len(txns)} transaction(s) and the customer profile", t0=t0)}
+                "guardrails": {"injection": flags, "output_issues": []}, "events": events}
 
     def triage(state: CaseState) -> CaseState:
         t0 = time.perf_counter()
@@ -109,10 +119,17 @@ def build_graph(deps: Deps) -> StateGraph:
             destination_country=t["destination_country"], channel=t["channel"],
             note=f"{t.get('description', '')}. Alert: {state['alert']['description']}",
         )
-        result = deps.triager.triage(txn_in).model_dump(mode="json")
-        return {"triage": result,
-                "events": _ev("triage", "LLM triage (Stage 1)",
-                              f"risk={result['risk_level']}", TRIAGE_VERSION, t0)}
+        if state.get("guardrails", {}).get("injection"):
+            txn_in.note = neutralize(txn_in.note)
+        r = deps.triager.triage(txn_in)
+        result = r.model_dump(mode="json")
+        g = dict(state.get("guardrails") or {})
+        issues = check_triage(r)
+        g["output_issues"] = list(g.get("output_issues", [])) + [f"triage: {i}" for i in issues]
+        ev = _ev("triage", "LLM triage (Stage 1)", f"risk={result['risk_level']}", TRIAGE_VERSION, t0)
+        if issues:
+            ev += _ev("triage", "guardrail: output check", "; ".join(issues))
+        return {"triage": result, "guardrails": g, "events": ev}
 
     def route_after_triage(state: CaseState) -> Literal["investigate", "policy_check"]:
         return "policy_check" if state["triage"]["risk_level"] == "low" else "investigate"
@@ -146,14 +163,23 @@ def build_graph(deps: Deps) -> StateGraph:
         facts = {k: state.get(k) for k in
                  ("alert", "context", "triage", "findings", "crew", "policy", "review_comments")}
         report = deps.report_writer.write(facts).model_dump()
-        return {"report": report, "status": "awaiting_review",
-                "events": _ev("draft_report", "report writer LLM",
-                              f"recommendation={report['recommendation']}", REPORT_VERSION, t0)}
+        retrieved = {c["chunk_id"] for c in (state.get("policy") or {}).get("citations", [])}
+        summary = (state.get("findings") or {}).get("summary", "")
+        sanctions_hit = "potential sanctions match" in summary and " 0 potential" not in summary
+        issues = check_report(report, retrieved, sanctions_hit)
+        g = dict(state.get("guardrails") or {})
+        g["report_issues"] = issues
+        ev = _ev("draft_report", "report writer LLM",
+                 f"recommendation={report['recommendation']}", REPORT_VERSION, t0)
+        if issues:
+            ev += _ev("draft_report", "guardrail: report check", "; ".join(issues))
+        return {"report": report, "status": "awaiting_review", "guardrails": g, "events": ev}
 
     def human_review(state: CaseState) -> CaseState:
         # interrupt() saves the state and stops. The value passed to Command(resume=...)
         # becomes the return value here when the officer answers (minutes or days later).
-        decision = interrupt({"case_id": state["case_id"], "report": state["report"]})
+        decision = interrupt({"case_id": state["case_id"], "report": state["report"],
+                              "guardrails": state.get("guardrails")})
         ev = _ev("human_review", "human-in-the-loop (LangGraph interrupt)",
                  f"{decision['action']} by {decision['officer']}")
         if decision["action"] == "request_changes":
@@ -170,6 +196,14 @@ def build_graph(deps: Deps) -> StateGraph:
     def finalize(state: CaseState) -> CaseState:
         d = state["decision"]
         rec = state["report"]["recommendation"]
+        blocking = [i for i in (state.get("guardrails") or {}).get("report_issues", [])
+                    if i.startswith("BLOCKING")]
+        closing = (d["action"] == "approve" and rec == "close_false_positive") or (
+            d["action"] == "reject" and rec == "escalate_to_compliance_officer")
+        if blocking and closing:
+            return {"status": "escalated", "events": _ev(
+                "finalize", "guardrail: blocking rule",
+                f"closing prevented ({blocking[0]}); escalated instead")}
         if d["action"] == "approve":
             status = "escalated" if rec == "escalate_to_compliance_officer" else "closed"
         elif d["action"] == "reject":

@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_env: str = "dev"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"  # the web UI
     anthropic_api_key: str = ""
     llm_model: str = "claude-opus-5-5"
     judge_model: str = "claude-opus-5-5"  # evaluator model for LLM-as-judge

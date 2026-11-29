@@ -80,6 +80,8 @@ def get_engine(url: str | None = None):
     if url.startswith("sqlite:///"):
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(url)
+    import kyc_aml.governance.audit  # noqa: F401  (register the audit table)
+
     Base.metadata.create_all(engine)  # simple for learning; production would use Alembic
     return engine
 

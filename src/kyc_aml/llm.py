@@ -9,6 +9,7 @@ from typing import Protocol
 import anthropic
 
 from kyc_aml.config import settings
+from kyc_aml.guardrails.pii import Masker
 from kyc_aml.schemas import RiskLevel, TransactionIn, TriageResult
 from kyc_aml.tracing import traced
 
@@ -32,6 +33,8 @@ class ClaudeTriager:
 
     @traced("llm.triage", "generation")
     def triage(self, txn: TransactionIn) -> TriageResult:
+        masker = Masker(names=[txn.customer_name])  # PII never leaves our system
+        masked = TransactionIn(**masker.mask(txn.model_dump()))
         response = self.client.messages.parse(
             model=settings.llm_model,
             max_tokens=4000,
@@ -39,13 +42,13 @@ class ClaudeTriager:
             output_config={"effort": settings.llm_effort},
             messages=[{
                 "role": "user",
-                "content": f"<transaction>\n{txn.model_dump_json(indent=2)}\n</transaction>",
+                "content": f"<transaction>\n{masked.model_dump_json(indent=2)}\n</transaction>",
             }],
             output_format=TriageResult,
         )
         if response.stop_reason == "refusal" or response.parsed_output is None:
             raise RuntimeError(f"LLM gave no usable answer (stop_reason={response.stop_reason})")
-        return response.parsed_output
+        return TriageResult(**masker.unmask(response.parsed_output.model_dump(mode="json")))
 
 
 class FakeTriager:
