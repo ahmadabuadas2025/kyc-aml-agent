@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from kyc_aml.config import settings
 from kyc_aml.rag.store import Hit, PolicyStore
+from kyc_aml.tracing import traced
 
 PROMPT_VERSION = "policy-qa-v1"
 
@@ -75,6 +76,7 @@ def get_answerer() -> Answerer:
     return FakeAnswerer() if settings.use_fake_llm else ClaudeAnswerer()
 
 
+@traced("rag.ask_policy", "retriever")
 def ask_policy(store: PolicyStore, answerer: Answerer, question: str, k: int = 4) -> PolicyAnswer:
     hits = store.search(question, k=k)
     result = answerer.answer(question, hits)

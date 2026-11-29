@@ -99,3 +99,15 @@ def decide_case(case_id: str, decision: Decision, cases: Cases) -> dict:
 def workflow_graph(cases: Cases) -> str:
     """Mermaid diagram of the LangGraph workflow (paste into mermaid.live)."""
     return cases.mermaid()
+
+
+@app.get("/evals/latest")
+def evals_latest() -> dict:
+    """Latest eval report written by `python -m kyc_aml.evals.run`."""
+    import json
+    from pathlib import Path
+
+    p = Path("reports/eval-latest.json")
+    if not p.exists():
+        raise HTTPException(404, "no eval report yet: run python -m kyc_aml.evals.run")
+    return json.loads(p.read_text())

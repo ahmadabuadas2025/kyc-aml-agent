@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     app_env: str = "dev"
     anthropic_api_key: str = ""
     llm_model: str = "claude-opus-5-5"
+    judge_model: str = "claude-opus-5-5"  # evaluator model for LLM-as-judge
     llm_effort: str = "medium"  # low | medium | high: how hard the model thinks
     use_fake_llm: bool = False  # True = no API calls (tests, offline practice)
     database_url: str = "sqlite:///data/kyc.db"  # Postgres URL in .env for the real thing

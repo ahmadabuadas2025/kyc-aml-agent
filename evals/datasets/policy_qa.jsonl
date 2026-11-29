@@ -1,0 +1,6 @@
+{"id": "q1", "question": "When must a Currency Transaction Report be filed?", "relevant": ["01-aml-policy#2"], "reference": "For cash transactions of 10,000 USD or more."}
+{"id": "q2", "question": "Who is allowed to decide to file a SAR, and by when?", "relevant": ["01-aml-policy#4"], "reference": "Only the Compliance Officer; within 30 calendar days of first detection."}
+{"id": "q3", "question": "What counts as structuring under our monitoring rules?", "relevant": ["01-aml-policy#2"], "reference": "Three or more cash deposits between 9,000 and 9,999 USD on one account within 7 days."}
+{"id": "q4", "question": "Is 'consulting fee' an acceptable wire purpose?", "relevant": ["02-wire-transfers#1"], "reference": "No, vague purposes like consulting fee without documents are a red flag for wires of 10,000 USD or more."}
+{"id": "q5", "question": "What must happen when a confirmed sanctions match is found?", "relevant": ["03-kyc-cdd#3"], "reference": "Freeze immediately and report; never handle it as a normal alert."}
+{"id": "q6", "question": "How long are alerts and case decisions kept?", "relevant": ["01-aml-policy#5"], "reference": "At least 5 years."}

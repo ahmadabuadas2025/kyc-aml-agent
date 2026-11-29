@@ -9,3 +9,4 @@ __pycache__/
 data/qdrant/
 data/kyc.db
 data/checkpoints.db*
+reports/*.json

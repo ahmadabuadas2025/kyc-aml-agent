@@ -13,6 +13,7 @@ from kyc_aml.rag.answer import get_answerer
 from kyc_aml.rag.store import get_store
 from kyc_aml.store.db import AlertRow, get_session
 from kyc_aml.tools.kyc_tools import KycTools
+from kyc_aml.tracing import langgraph_callbacks
 from kyc_aml.workflow.graph import Deps, build_graph, make_checkpointer
 from kyc_aml.workflow.report import get_report_writer
 
@@ -29,7 +30,9 @@ class CaseService:
 
     @staticmethod
     def _cfg(case_id: str) -> dict:
-        return {"configurable": {"thread_id": case_id}}  # one LangGraph thread per case
+        # one LangGraph thread per case; Langfuse callback traces every node (if enabled)
+        return {"configurable": {"thread_id": case_id}, "callbacks": langgraph_callbacks(),
+                "metadata": {"langfuse_session_id": case_id}}
 
     def start(self, alert: dict[str, Any]) -> dict[str, Any]:
         case_id = f"CASE-{alert['alert_id']}"
