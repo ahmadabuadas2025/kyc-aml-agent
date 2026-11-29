@@ -99,7 +99,16 @@ python -m kyc_aml.mapping.cli approve configs/tenants/gulf-bank/transactions.v1.
 With `USE_FAKE_LLM=true` a simple keyword matcher drafts the mapping. With an API key, Claude does it
 and also maps the wire/card detail columns.
 
-### 9. Get updates later
+### 9. The web app (Stage 9)
+```bash
+python -m kyc_aml.seed                          # demo data, alerts, policy index
+uvicorn kyc_aml.api.main:app --reload           # terminal 1
+cd web && npm install && npm run dev            # terminal 2 (Node 20+), open http://localhost:5173
+```
+Pick a user at the top right (analyst, officer, admin, auditor) and toggle **Learning mode**.
+Guides for every stage are in `docs/learning/` and inside the app under **Learn**.
+
+### 10. Get updates later
 ```bash
 git pull
 pip install -e ".[dev]"   # in case new packages were added
