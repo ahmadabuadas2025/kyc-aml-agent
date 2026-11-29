@@ -3,7 +3,7 @@
 Learning capstone: an AI compliance analyst for KYC/AML, built step by step.
 See [docs/PLAN.md](docs/PLAN.md). **Synthetic data only.**
 
-Status: Stage 0 (skeleton) and Stage 1 (Claude triage service) done.
+Status: Stages 0, 1 and 2a done (skeleton, Claude triage service, canonical data model + CSV mapping).
 
 ## Run locally / التشغيل على جهازك
 
@@ -72,7 +72,14 @@ curl -X POST http://127.0.0.1:8000/triage -H "Content-Type: application/json" \
   -d '{"transaction_id":"T-1","customer_name":"Test Customer","amount":9500,"currency":"USD","origin_country":"US","destination_country":"AE","channel":"wire"}'
 ```
 
-### 7. Get updates later
+### 7. Map a bank file into the standard model (Stage 2a)
+```bash
+python scripts/make_synthetic_data.py      # makes data/synthetic/demo_bank_transactions.csv
+python -m kyc_aml.ingest data/synthetic/demo_bank_transactions.csv configs/tenants/demo-bank/transactions.v1.yaml
+```
+You should see `24 ok, 2 rejected`. The 2 rejected rows are deliberate.
+
+### 8. Get updates later
 ```bash
 git pull
 pip install -e ".[dev]"   # in case new packages were added
@@ -84,6 +91,12 @@ src/kyc_aml/
   config.py     settings from .env
   schemas.py    Pydantic input/output contracts
   llm.py        Claude triager + fake triager
+  domain/       canonical model + reference code sets
+  connectors/   read raw rows (CSV now, Postgres next)
+  mapping/      per-bank mapping config + mapper
+  ingest.py     CLI: file -> canonical transactions
+configs/tenants/  one folder per bank, versioned YAML mappings
+scripts/        synthetic data generator
   api/main.py   FastAPI endpoints
 tests/          pytest
 docs/PLAN.md    stages and architecture

@@ -1,0 +1,31 @@
+# How "Demo Bank" (synthetic) exports transactions, mapped to our canonical model.
+tenant_id: demo-bank
+entity: transaction
+version: 1
+status: approved
+approved_by: adass
+date_format: "%d/%m/%Y %H:%M"
+
+fields:                       # canonical field: bank column
+  transaction_id: TXN_REF
+  account_id: ACCT_NO
+  booked_at: POST_DT
+  amount: AMT
+  currency: CCY
+  direction: DR_CR
+  channel: TXN_TYPE
+  origin_country: CTRY_FROM
+  destination_country: CTRY_TO
+  description: NARRATIVE
+
+subtype_fields:
+  wire.counterparty_name: BENE_NAME
+  wire.counterparty_bank_bic: BENE_BIC
+  wire.counterparty_country: CTRY_TO
+  card.merchant_name: MERCH_NM
+  card.mcc: MCC
+  card.merchant_country: CTRY_TO
+
+value_maps:                   # bank code -> standard code
+  direction: {D: outbound, C: inbound}
+  channel: {SWT: wire, POS: card, ATM: cash, CSH: cash, ACH: ach, TRF: internal}
