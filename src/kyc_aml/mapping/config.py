@@ -19,6 +19,7 @@ class MappingConfig(BaseModel):
     entity: str = Field(pattern="^transaction$")  # only transactions in Stage 2a
     version: int = Field(ge=1)
     status: str = Field(pattern="^(draft|approved)$")
+    proposed_by: str | None = None  # e.g. mapping-agent/mapping-v1 or a person
     approved_by: str | None = None
     date_format: str = "%Y-%m-%d"
     # canonical field -> source column

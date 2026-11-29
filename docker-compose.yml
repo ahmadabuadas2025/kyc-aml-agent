@@ -1,0 +1,12 @@
+# Local Postgres for development. Start: docker compose up -d   Stop: docker compose down
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: kyc
+      POSTGRES_PASSWORD: kyc   # local dev only, never use in production
+      POSTGRES_DB: kyc
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+volumes:
+  pgdata:

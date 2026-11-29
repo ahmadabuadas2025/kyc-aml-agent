@@ -3,7 +3,7 @@
 Learning capstone: an AI compliance analyst for KYC/AML, built step by step.
 See [docs/PLAN.md](docs/PLAN.md). **Synthetic data only.**
 
-Status: Stages 0, 1 and 2a done (skeleton, Claude triage service, canonical data model + CSV mapping).
+Status: Stages 0, 1, 2a and 2b done (skeleton, Claude triage, canonical model + CSV mapping, SQL connector + mapping agent).
 
 ## Run locally / التشغيل على جهازك
 
@@ -13,6 +13,8 @@ Status: Stages 0, 1 and 2a done (skeleton, Claude triage service, canonical data
 - An Anthropic API key from https://console.anthropic.com (optional: you can run without one using the fake LLM)
 
 ### 2. Get the code
+On Windows/WSL, clone inside the Linux file system (e.g. `~/code`), not under `/mnt/c`: it is much faster
+and avoids line-ending (CRLF) problems. The repo's `.gitattributes` keeps files as LF.
 ```bash
 git clone https://github.com/ahmadabuadas2025/kyc-aml-agent.git
 cd kyc-aml-agent
@@ -79,7 +81,25 @@ python -m kyc_aml.ingest data/synthetic/demo_bank_transactions.csv configs/tenan
 ```
 You should see `24 ok, 2 rejected`. The 2 rejected rows are deliberate.
 
-### 8. Get updates later
+### 8. Let the mapping agent onboard a new bank (Stage 2b)
+"Gulf Bank" uses different columns and codes. The agent drafts the mapping, you approve it.
+```bash
+# Option A, no database needed: SQLite file
+python scripts/make_gulf_bank_db.py
+python -m kyc_aml.mapping.cli propose gulf-bank sqlite:///data/synthetic/gulf_bank.db gulf_txn
+
+# Option B, real Postgres (needs Docker Desktop with WSL integration on)
+docker compose up -d
+python scripts/make_gulf_bank_db.py postgresql+psycopg://kyc:kyc@localhost:5432/kyc
+python -m kyc_aml.mapping.cli propose gulf-bank postgresql+psycopg://kyc:kyc@localhost:5432/kyc gulf_txn
+
+# Then read the draft YAML, edit it if needed, and approve:
+python -m kyc_aml.mapping.cli approve configs/tenants/gulf-bank/transactions.v1.draft.yaml --by <your name>
+```
+With `USE_FAKE_LLM=true` a simple keyword matcher drafts the mapping. With an API key, Claude does it
+and also maps the wire/card detail columns.
+
+### 9. Get updates later
 ```bash
 git pull
 pip install -e ".[dev]"   # in case new packages were added
@@ -92,8 +112,8 @@ src/kyc_aml/
   schemas.py    Pydantic input/output contracts
   llm.py        Claude triager + fake triager
   domain/       canonical model + reference code sets
-  connectors/   read raw rows (CSV now, Postgres next)
-  mapping/      per-bank mapping config + mapper
+  connectors/   read raw rows (CSV, SQL: Postgres/SQLite)
+  mapping/      per-bank mapping config, mapper, mapping agent, approve CLI
   ingest.py     CLI: file -> canonical transactions
 configs/tenants/  one folder per bank, versioned YAML mappings
 scripts/        synthetic data generator
