@@ -1,0 +1,7 @@
+# DEV ONLY users and API keys. In production use SSO/OIDC (e.g. Entra ID, Okta) and a
+# secrets manager; never commit real keys.
+users:
+  - {name: ana.analyst, role: analyst, api_key: dev-analyst-key, tenants: [demo-bank, gulf-bank]}
+  - {name: omar.officer, role: officer, api_key: dev-officer-key, tenants: [demo-bank, gulf-bank]}
+  - {name: adass, role: admin, api_key: dev-admin-key, tenants: ["*"]}
+  - {name: aya.auditor, role: auditor, api_key: dev-auditor-key, tenants: ["*"]}

@@ -5,7 +5,7 @@ from kyc_aml.llm import FakeTriager, get_triager
 
 # Dependency override: swap the real Claude triager for the fake one. No API key, no cost.
 app.dependency_overrides[get_triager] = FakeTriager
-client = TestClient(app)
+client = TestClient(app, headers={"X-API-Key": "dev-analyst-key"})
 
 BASE = {
     "transaction_id": "T-1",
@@ -35,3 +35,7 @@ def test_bad_input_rejected():
     # Pydantic validation: negative amount and a 4-letter currency are refused before any LLM call
     r = client.post("/triage", json={**BASE, "amount": -5, "currency": "USDX"})
     assert r.status_code == 422
+
+
+def test_triage_requires_api_key():
+    assert TestClient(app).post("/triage", json=BASE).status_code == 401

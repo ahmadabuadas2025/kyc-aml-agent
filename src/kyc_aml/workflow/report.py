@@ -38,6 +38,11 @@ class ClaudeReportWriter:
     def write(self, facts: dict) -> CaseReport:
         import json
 
+        from kyc_aml.guardrails.pii import Masker
+
+        customer = ((facts.get("context") or {}).get("customer") or {}).get("name")
+        masker = Masker(names=[customer] if customer else [])
+        facts = masker.mask(facts)
         r = self.client.messages.parse(
             model=settings.llm_model, max_tokens=6000, system=SYSTEM_PROMPT,
             output_config={"effort": "high"},
@@ -47,7 +52,7 @@ class ClaudeReportWriter:
         )
         if r.parsed_output is None:
             raise RuntimeError(f"no usable report (stop_reason={r.stop_reason})")
-        return r.parsed_output
+        return CaseReport(**masker.unmask(r.parsed_output.model_dump()))
 
 
 class TemplateReportWriter:

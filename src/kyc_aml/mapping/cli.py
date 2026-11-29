@@ -52,6 +52,13 @@ def approve(path: str, by: str) -> None:
     final = p.with_name(p.name.replace(".draft", ""))
     final.write_text(yaml.safe_dump(cfg.model_dump(exclude_none=True), sort_keys=False))
     p.unlink()
+    from kyc_aml.governance import audit
+    from kyc_aml.store.db import get_session
+
+    with get_session() as s:
+        audit.log(s, actor=by, role="admin", action="mapping.approve", resource=str(final),
+                  tenant_id=cfg.tenant_id, details={"version": cfg.version,
+                                                    "proposed_by": cfg.proposed_by})
     print(f"Approved by {by}: {final}")
 
 
